@@ -237,10 +237,15 @@
             border-bottom: 2px solid transparent;
             color: #666;
             font-weight: 500;
+            border-radius: 0px;
         }
 
         .tab:hover {
-            color: #1a1a1a;
+            color: #ded7d7;
+        }
+
+        .tab.active:hover {
+            color: #ded7d7;
         }
 
         .tab.active {
@@ -544,7 +549,6 @@
         let runningBalances = {};
 
         let manualAdjustments = {};
-        let currentStatementKey = "";
 
         const MANUAL_STORAGE_KEY = "bankStatementPoster.manual.v1";
 
@@ -743,55 +747,6 @@
 
         // Load saved configuration before the application is used.
         loadConfig();
-
-        function createStatementKey(rows, bank) {
-            const fingerprint = rows.map(r => ({
-                date: r.date instanceof Date ? r.date.toISOString() : String(r.date),
-                narration: r.narration,
-                direction: r.direction,
-                amount: r.amount
-            }));
-
-            return JSON.stringify({ bank, fingerprint });
-        }
-
-        function loadManualAdjustments() {
-            manualAdjustments = {};
-
-            try {
-                const saved = localStorage.getItem(MANUAL_STORAGE_KEY);
-                if (!saved) return;
-
-                const data = JSON.parse(saved);
-
-                if (
-                    data &&
-                    data.statementKey === currentStatementKey &&
-                    data.adjustments &&
-                    typeof data.adjustments === "object" &&
-                    !Array.isArray(data.adjustments)
-                ) {
-                    manualAdjustments = data.adjustments;
-                }
-            } catch (error) {
-                console.error("Could not load manual adjustments:", error);
-            }
-        }
-
-        function saveManualAdjustments() {
-            try {
-                localStorage.setItem(MANUAL_STORAGE_KEY, JSON.stringify({
-                    statementKey: currentStatementKey,
-                    adjustments: manualAdjustments
-                }));
-
-                return true;
-            } catch (error) {
-                console.error("Could not save manual adjustments:", error);
-                alert("Could not save manual adjustments. Check browser storage.");
-                return false;
-            }
-        }
 
         function getGroupId(group) {
             return group.rows
@@ -1250,8 +1205,8 @@
                     if (dirFilter && row.direction !== dirFilter) return false;
                     if (search) {
                         const haystack = [
-                            row.date, row.narration, row.direction, event.type,
-                            event.counterparty || "", event.description || "", event.merchant || ""
+                            row.date, row.direction, event.type,
+                            event.counterparty || "", event.description || "", event.merchant || "", String(row.amount), formatMoney(row.amount)
                         ].join(" ").toLowerCase();
                         if (!haystack.includes(search)) return false;
                     }
@@ -1715,18 +1670,7 @@
                 return;
             }
 
-            const previous = manualAdjustments[post.group.id];
-
             manualAdjustments[post.group.id] = allocations;
-
-            if (!saveManualAdjustments()) {
-                if (previous) {
-                    manualAdjustments[post.group.id] = previous;
-                } else {
-                    delete manualAdjustments[post.group.id];
-                }
-                return;
-            }
 
             closeModal();
             recomputeClassifyOnly();
@@ -1734,14 +1678,8 @@
 
         function removeSplitAdjustment(postingIndex) {
             const post = postings[postingIndex];
-            const previous = manualAdjustments[post.group.id];
 
             delete manualAdjustments[post.group.id];
-
-            if (!saveManualAdjustments()) {
-                manualAdjustments[post.group.id] = previous;
-                return;
-            }
 
             closeModal();
             recomputeClassifyOnly();
@@ -2258,6 +2196,7 @@
         });
 
         document.getElementById("processBtn").addEventListener("click", () => {
+            manualAdjustments = {};
             const colDate = +document.getElementById("map_date").value;
             const colNarration = +document.getElementById("map_narration").value;
             const colDebit = +document.getElementById("map_debit").value;
@@ -2278,13 +2217,6 @@
                     amount: debitRaw > 0 ? debitRaw : creditRaw
                 };
             }).filter(r => r.narration && r.amount > 0);
-
-            currentStatementKey = createStatementKey(
-                parsedRows,
-                bank
-            );
-
-            loadManualAdjustments();
 
             parsedEvents = parsedRows.map(r => {
                 const p = parser(r.narration);
