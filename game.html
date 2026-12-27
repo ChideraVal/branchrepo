@@ -1,0 +1,1957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Orbit Hop</title>
+    <!-- PWA Metadata & Mobile Web App Support -->
+    <meta name="theme-color" content="#060812">
+    <meta name="description" content="Hop planet to planet in deep space, survive random cosmic events, and chain power-ups!">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Orbit Hop">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%230b1026'/%3E%3Ccircle cx='96' cy='96' r='44' fill='%23818cf8'/%3E%3Cellipse cx='96' cy='96' rx='76' ry='22' fill='none' stroke='%2338bdf8' stroke-width='10' transform='rotate(-22 96 96)'/%3E%3Ccircle cx='144' cy='58' r='11' fill='%23fde047'/%3E%3C/svg%3E">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%230b1026'/%3E%3Ccircle cx='96' cy='96' r='44' fill='%23818cf8'/%3E%3Cellipse cx='96' cy='96' rx='76' ry='22' fill='none' stroke='%2338bdf8' stroke-width='10' transform='rotate(-22 96 96)'/%3E%3Ccircle cx='144' cy='58' r='11' fill='%23fde047'/%3E%3C/svg%3E">
+    <!-- Clean, modern geometric font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800;900&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #060812;
+            font-family: 'Outfit', sans-serif;
+            color: #f8fafc;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+
+        /* Sleek glassmorphic UI pills */
+        .hud-pill {
+            background: rgba(15, 23, 42, 0.58);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-radius: 9999px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        }
+
+        .action-btn {
+            background: linear-gradient(135deg, #38bdf8 0%, #818cf8 55%, #e879f9 100%);
+            color: #090d1a;
+            font-weight: 900;
+            border-radius: 9999px;
+            box-shadow: 0 0 28px rgba(56, 189, 248, 0.45), 0 8px 22px rgba(0, 0, 0, 0.45);
+            transition: transform 0.12s ease, box-shadow 0.15s ease, filter 0.15s ease;
+        }
+
+        .action-btn:hover {
+            filter: brightness(1.08);
+            transform: translateY(-1px);
+        }
+
+        .action-btn:active {
+            transform: translateY(2px) scale(0.97);
+            box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+        }
+
+        @keyframes pulseSlow {
+            0%, 100% { transform: scale(1); opacity: 0.92; }
+            50% { transform: scale(1.06); opacity: 1; }
+        }
+
+        @keyframes bannerPop {
+            0% { transform: translate(-50%, -20px) scale(0.85); opacity: 0; }
+            15% { transform: translate(-50%, 0) scale(1.04); opacity: 1; }
+            25% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+            85% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, -14px) scale(0.94); opacity: 0; }
+        }
+
+        .animate-pulse-slow {
+            animation: pulseSlow 2.4s ease-in-out infinite;
+        }
+
+        .event-banner-anim {
+            animation: bannerPop 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+    </style>
+</head>
+<body class="relative">
+
+    <!-- Full-viewport Responsive HiDPI Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Animated Random Event Banner -->
+    <div id="event-banner" class="hidden pointer-events-none fixed left-1/2 top-20 sm:top-24 z-30">
+        <div id="event-banner-inner" class="hud-pill px-5 py-2 flex items-center gap-2.5 border-2 shadow-2xl whitespace-nowrap">
+            <span id="event-banner-icon" class="text-xl">☄️</span>
+            <div class="flex flex-col leading-tight">
+                <span id="event-banner-title" class="text-xs sm:text-sm font-black tracking-widest uppercase">METEOR SHOWER</span>
+                <span id="event-banner-sub" class="text-[10px] text-slate-200 font-semibold">Dodge the streaking meteors!</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Minimal Floating HUD -->
+    <div class="pointer-events-none fixed inset-x-0 top-0 flex items-start justify-between p-3.5 sm:p-5 z-10">
+        <!-- Left: Score, Combo & Active Event Pill -->
+        <div class="flex flex-col gap-1.5">
+            <div class="flex items-center gap-2">
+                <div class="hud-pill px-4 py-1.5 flex items-baseline gap-2">
+                    <span class="text-[10px] uppercase tracking-widest text-sky-300 font-bold">Score</span>
+                    <span id="score-el" class="text-xl sm:text-2xl font-black text-white tabular-nums">0</span>
+                </div>
+                <div id="combo-badge" class="hidden hud-pill px-3 py-1 text-xs font-black text-amber-300 border-amber-300/40">
+                    x2
+                </div>
+            </div>
+
+            <!-- Active Event Mini Progress Pill -->
+            <div id="active-event-pill" class="hidden self-start hud-pill px-3 py-1 flex items-center gap-2 text-[11px] font-bold">
+                <span id="active-event-icon">🔥</span>
+                <span id="active-event-name" class="uppercase tracking-wider">SOLAR FLARE</span>
+                <div class="w-12 h-1.5 rounded-full bg-white/15 overflow-hidden">
+                    <div id="active-event-bar" class="h-full bg-amber-400 transition-all duration-75" style="width: 100%"></div>
+                </div>
+            </div>
+
+            <!-- Active Power-Up Badges & Timer Bars -->
+            <div id="powerups-container" class="flex flex-col gap-1"></div>
+        </div>
+
+        <!-- Right: Best Score, Pause & Mute -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <div class="hud-pill px-3.5 py-1.5 flex items-baseline gap-1.5">
+                <span class="text-[10px] uppercase tracking-widest text-indigo-300 font-bold">Best</span>
+                <span id="best-el" class="text-base sm:text-lg font-extrabold text-indigo-100 tabular-nums">0</span>
+            </div>
+            <button id="pause-btn" aria-label="Pause Game" class="hud-pill w-10 h-10 flex items-center justify-center text-sm hover:bg-slate-800/80 transition cursor-pointer">
+                ⏸️
+            </button>
+            <button id="mute-btn" aria-label="Toggle Sound" class="hud-pill w-10 h-10 flex items-center justify-center text-base hover:bg-slate-800/80 transition cursor-pointer">
+                🔊
+            </button>
+        </div>
+    </div>
+
+    <!-- Bottom Launch Hint -->
+    <div id="tap-hint" class="pointer-events-none fixed inset-x-0 bottom-7 flex justify-center z-10 transition-opacity duration-300">
+        <div class="hud-pill px-5 py-2 text-xs sm:text-sm font-semibold tracking-wide text-slate-200">
+            TAP / CLICK / <span class="text-sky-300 font-bold">SPACE</span> TO LAUNCH
+        </div>
+    </div>
+
+    <!-- Start Overlay -->
+    <div id="start-overlay" class="fixed inset-0 flex flex-col items-center justify-center p-5 z-20 bg-slate-950/50 backdrop-blur-[4px]">
+        <div class="text-center max-w-md w-full">
+            <div class="animate-pulse-slow text-5xl sm:text-6xl mb-2 drop-shadow-[0_0_24px_rgba(56,189,248,0.6)]">🪐</div>
+            <h1 class="text-4xl sm:text-5xl font-black tracking-tight bg-gradient-to-r from-sky-300 via-indigo-200 to-fuchsia-300 bg-clip-text text-transparent mb-2">
+                ORBIT HOP
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-300 mb-5 leading-relaxed max-w-xs mx-auto">
+                Hop planet to planet in deep space. Survive random cosmic events, chain power-ups, and warp through wormholes!
+            </p>
+
+            <!-- Compact Sleek Icon Legend -->
+            <div class="grid grid-cols-2 gap-2 text-left text-[11px] sm:text-xs text-slate-200 bg-slate-900/70 border border-white/10 rounded-2xl p-3.5 mb-6 backdrop-blur-md">
+                <div class="space-y-1.5">
+                    <div class="text-[10px] font-bold uppercase tracking-widest text-sky-300 mb-1">Worlds</div>
+                    <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-indigo-400"></span><span>Rocky / Fast Moon</span></div>
+                    <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span><span>Gold Treasure</span></div>
+                    <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-cyan-300"></span><span>Ice (Cracks!)</span></div>
+                    <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-fuchsia-400 shadow-[0_0_8px_#e879f9]"></span><span>Slingshot Bouncer</span></div>
+                </div>
+                <div class="space-y-1.5">
+                    <div class="text-[10px] font-bold uppercase tracking-widest text-amber-300 mb-1">Power-Ups</div>
+                    <div class="flex items-center gap-2"><span>🧲</span><span>Magnet (10s)</span></div>
+                    <div class="flex items-center gap-2"><span>🛡️</span><span>Shield (1 Save)</span></div>
+                    <div class="flex items-center gap-2"><span>⏱️</span><span>Slow-Mo (8s)</span></div>
+                    <div class="flex items-center gap-2"><span>⚡</span><span>Hyper Boost 3x</span></div>
+                </div>
+            </div>
+
+            <button id="start-btn" class="action-btn px-11 py-3.5 text-base sm:text-lg tracking-wider cursor-pointer">
+                LAUNCH 🚀
+            </button>
+            <div class="mt-4 flex flex-col items-center gap-2">
+                <button id="install-btn" class="hidden hud-pill px-5 py-2 text-xs sm:text-sm font-bold text-sky-300 border-sky-400/50 hover:bg-slate-800/80 transition cursor-pointer flex items-center gap-2">
+                    <span>📲</span>
+                    <span>INSTALL APP</span>
+                </button>
+                <p id="install-hint" class="hidden text-[11px] text-slate-300 bg-slate-900/85 border border-white/15 rounded-xl px-3.5 py-2 max-w-xs">
+                    To install: tap your browser's <strong class="text-sky-300">Share</strong> or <strong class="text-sky-300">Menu</strong> button and choose <strong class="text-amber-300">Add to Home Screen</strong>.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pause-overlay" class="hidden fixed inset-0 flex items-center justify-center p-6 z-20 bg-slate-950/60 backdrop-blur-sm">
+        <div class="hud-pill rounded-3xl px-10 py-8 text-center flex flex-col items-center gap-4 border border-white/20">
+            <div class="text-4xl">⏸️</div>
+            <h2 class="text-2xl font-black tracking-wide text-white">PAUSED</h2>
+            <button id="resume-btn" class="action-btn px-9 py-2.5 text-sm sm:text-base cursor-pointer">
+                RESUME
+            </button>
+        </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameover-overlay" class="hidden fixed inset-0 flex items-center justify-center p-5 z-20 bg-slate-950/70 backdrop-blur-sm">
+        <div class="w-full max-w-xs rounded-3xl bg-slate-900/92 border border-white/15 p-6 text-center shadow-2xl">
+            <div id="gameover-icon" class="text-4xl mb-2">✨</div>
+            <h2 id="gameover-title" class="text-2xl font-black text-white mb-1">LOST IN SPACE</h2>
+            <p id="record-badge" class="hidden inline-block text-[10px] font-black tracking-widest uppercase text-amber-300 bg-amber-400/15 border border-amber-300/40 rounded-full px-3 py-0.5 mb-3">
+                🏆 New Best Score
+            </p>
+
+            <div class="space-y-2 bg-slate-950/65 border border-white/10 rounded-2xl p-4 my-4 text-sm">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-400">Score</span>
+                    <span id="final-score" class="text-xl font-black text-sky-300 tabular-nums">0</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-400">Best</span>
+                    <span id="final-best" class="text-base font-bold text-indigo-200 tabular-nums">0</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-400">Hops</span>
+                    <span id="final-hops" class="text-base font-bold text-fuchsia-300 tabular-nums">0</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-400">Star Dust</span>
+                    <span id="final-dust" class="text-base font-bold text-amber-300 tabular-nums">0</span>
+                </div>
+            </div>
+
+            <button id="restart-btn" class="action-btn w-full py-3.5 text-base cursor-pointer">
+                HOP AGAIN ↻
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /* ============================================================================
+           Web Audio Synthesizer — Rich Cosmic Sound Effects
+           Fully synthesized with zero external audio assets.
+        ============================================================================ */
+        class CosmicAudio {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            tone(freq, endFreq, dur, type = 'sine', vol = 0.14, delay = 0) {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const now = this.ctx.currentTime + delay;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, now);
+                    if (endFreq !== null) {
+                        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + dur);
+                    }
+                    gain.gain.setValueAtTime(vol, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + dur + 0.02);
+                } catch (e) {}
+            }
+
+            playLaunch(isBounce = false) {
+                if (isBounce) {
+                    this.tone(260, 780, 0.18, 'triangle', 0.18);
+                    this.tone(520, 1040, 0.22, 'sine', 0.1, 0.04);
+                } else {
+                    this.tone(240, 560, 0.15, 'sine', 0.14);
+                }
+            }
+
+            playLand(type, combo = 1, isPerfect = false) {
+                const base = type === 'gold' ? 587.33 : type === 'moon' ? 493.88 : type === 'bouncer' ? 659.25 : 392;
+                const boost = Math.min(combo - 1, 6) * 26;
+                this.tone(base + boost, (base + boost) * 1.22, 0.2, type === 'gold' ? 'triangle' : 'sine', 0.15);
+                if (isPerfect) {
+                    this.tone(784, 1174.66, 0.25, 'sine', 0.12, 0.05);
+                }
+                if (type === 'gold') {
+                    this.tone(880, 1318.5, 0.3, 'sine', 0.11, 0.07);
+                }
+            }
+
+            playDust(doubled = false) {
+                this.tone(doubled ? 932 : 784, doubled ? 1396 : 1174, 0.12, 'sine', 0.09);
+            }
+
+            playPowerup() {
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((n, i) => this.tone(n, n * 1.05, 0.18, 'triangle', 0.12, i * 0.055));
+            }
+
+            playEventAlert() {
+                this.tone(330, 440, 0.14, 'sawtooth', 0.07, 0);
+                this.tone(440, 554.37, 0.18, 'sawtooth', 0.07, 0.12);
+                this.tone(554.37, 659.25, 0.25, 'triangle', 0.09, 0.24);
+            }
+
+            playShieldBreak() {
+                this.tone(680, 180, 0.32, 'sawtooth', 0.14, 0);
+                this.tone(920, 420, 0.22, 'triangle', 0.12, 0.04);
+                this.tone(440, 880, 0.28, 'sine', 0.11, 0.12);
+            }
+
+            playWormhole() {
+                this.tone(180, 920, 0.35, 'sine', 0.16, 0);
+                this.tone(360, 1480, 0.42, 'triangle', 0.12, 0.08);
+                this.tone(540, 1200, 0.32, 'sine', 0.1, 0.22);
+            }
+
+            playMeteorWhoosh() {
+                this.tone(260, 75, 0.24, 'sawtooth', 0.045, 0);
+            }
+
+            playCrack() {
+                this.tone(340, 130, 0.16, 'triangle', 0.11, 0);
+            }
+
+            playGameOver() {
+                this.tone(340, 90, 0.65, 'sine', 0.16, 0);
+                this.tone(260, 68, 0.55, 'triangle', 0.09, 0.12);
+            }
+        }
+
+        /* ============================================================================
+           Game Constants & Definitions
+        ============================================================================ */
+        const PASTEL_PALETTES = [
+            { body: '#818cf8', crater: '#6366f1', glow: 'rgba(129, 140, 248, 0.34)' },
+            { body: '#f472b6', crater: '#db2777', glow: 'rgba(244, 114, 182, 0.34)' },
+            { body: '#34d399', crater: '#059669', glow: 'rgba(52, 211, 153, 0.34)' },
+            { body: '#fb923c', crater: '#ea580c', glow: 'rgba(251, 146, 60, 0.34)' },
+            { body: '#a78bfa', crater: '#7c3aed', glow: 'rgba(167, 139, 250, 0.34)' },
+        ];
+
+        const POWERUP_META = {
+            magnet: { label: 'MAGNET', icon: '🧲', color: '#22d3ee', bg: 'rgba(34,211,238,0.2)', duration: 10 },
+            shield: { label: 'SHIELD', icon: '🛡️', color: '#34d399', bg: 'rgba(52,211,153,0.2)', duration: 0 },
+            slowmo: { label: 'SLOW-MO', icon: '⏱️', color: '#c084fc', bg: 'rgba(192,132,252,0.2)', duration: 8 },
+            hyper:  { label: 'HYPER 3x', icon: '⚡', color: '#facc15', bg: 'rgba(250,204,21,0.22)', duration: 8 },
+        };
+
+        const EVENTS_META = {
+            meteor: {
+                name: 'METEOR SHOWER',
+                icon: '☄️',
+                sub: 'Dodge the streaking meteors!',
+                color: '#fb7185',
+                border: 'border-rose-400/70',
+                duration: 10,
+            },
+            solar: {
+                name: 'SOLAR FLARE',
+                icon: '🔥',
+                sub: '2x Star Dust & surging orbits!',
+                color: '#fbbf24',
+                border: 'border-amber-400/70',
+                duration: 11,
+            },
+            zerog: {
+                name: 'GRAVITY SURGE',
+                icon: '🌀',
+                sub: 'Drifting planets & heavy pull!',
+                color: '#38bdf8',
+                border: 'border-sky-400/70',
+                duration: 10,
+            },
+            warp: {
+                name: 'WARP TUNNEL',
+                icon: '🚀',
+                sub: 'Tight planets & golden dust rush!',
+                color: '#e879f9',
+                border: 'border-fuchsia-400/70',
+                duration: 9,
+            },
+            reverse: {
+                name: 'REVERSE SPIN',
+                icon: '🔄',
+                sub: 'All orbits flipped direction!',
+                color: '#a78bfa',
+                border: 'border-violet-400/70',
+                duration: 8,
+            },
+        };
+
+        const STORAGE_KEY = 'orbit_hop_best_v2';
+
+        /* ============================================================================
+           Orbit Hop — Upgraded Dynamic Game Engine
+        ============================================================================ */
+        class OrbitHopGame {
+            constructor() {
+                this.canvas = document.getElementById('game-canvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.audio = new CosmicAudio();
+
+                // DOM elements
+                this.scoreEl = document.getElementById('score-el');
+                this.bestEl = document.getElementById('best-el');
+                this.comboBadge = document.getElementById('combo-badge');
+                this.tapHint = document.getElementById('tap-hint');
+                this.startOverlay = document.getElementById('start-overlay');
+                this.pauseOverlay = document.getElementById('pause-overlay');
+                this.gameOverOverlay = document.getElementById('gameover-overlay');
+                this.powerupsContainer = document.getElementById('powerups-container');
+
+                this.eventBanner = document.getElementById('event-banner');
+                this.eventBannerInner = document.getElementById('event-banner-inner');
+                this.eventBannerIcon = document.getElementById('event-banner-icon');
+                this.eventBannerTitle = document.getElementById('event-banner-title');
+                this.eventBannerSub = document.getElementById('event-banner-sub');
+
+                this.activeEventPill = document.getElementById('active-event-pill');
+                this.activeEventIcon = document.getElementById('active-event-icon');
+                this.activeEventName = document.getElementById('active-event-name');
+                this.activeEventBar = document.getElementById('active-event-bar');
+
+                this.pauseBtn = document.getElementById('pause-btn');
+                this.muteBtn = document.getElementById('mute-btn');
+
+                // Viewport & HiDPI
+                this.width = window.innerWidth;
+                this.height = window.innerHeight;
+                this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+                // State
+                this.state = 'MENU'; // 'MENU' | 'PLAYING' | 'PAUSED' | 'GAMEOVER'
+                this.score = 0;
+                this.bestScore = this.loadBest();
+                this.combo = 1;
+                this.hops = 0;
+                this.dustCount = 0;
+                this.nextEventHops = 6;
+                this.lastOrbitTime = 0;
+                this.deathReason = 'LOST IN SPACE';
+
+                // Active power-ups
+                this.powerups = {
+                    magnet: 0,
+                    shield: false,
+                    slowmo: 0,
+                    hyper: 0,
+                };
+
+                // Active random event
+                this.activeEvent = null; // { type, time, duration }
+                this.meteorSpawnTimer = 0;
+
+                // Camera & juice
+                this.camera = { x: 0, y: 0 };
+                this.shakeTime = 0;
+                this.shakeStrength = 0;
+                this.hitStop = 0;
+                this.time = 0;
+
+                // Entities
+                this.planets = [];
+                this.dusts = [];
+                this.orbs = []; // power-up collectible orbs
+                this.wormholes = [];
+                this.meteors = [];
+                this.particles = [];
+                this.ripples = [];
+                this.popups = [];
+                this.trail = [];
+                this.bgStars = [];
+                this.shootingStars = [];
+                this.shootingTimer = 2.5;
+
+                // Player comet/pod
+                this.player = {
+                    mode: 'ORBIT', // 'ORBIT' | 'FLYING'
+                    planet: null,
+                    angle: -Math.PI / 2,
+                    x: 0,
+                    y: 0,
+                    vx: 0,
+                    vy: 0,
+                    radius: 8,
+                    flightTime: 0,
+                    lastPlanetId: -1,
+                    squash: 0,
+                    orbitTimer: 0,
+                };
+
+                this.nextPlanetId = 1;
+                this.lastTime = 0;
+
+                this.handleResize();
+                this.initBackground();
+                this.resetWorld();
+                this.bindEvents();
+                this.updateHUD();
+            }
+
+            loadBest() {
+                try {
+                    return parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10) || 0;
+                } catch (e) {
+                    return 0;
+                }
+            }
+
+            saveBest(val) {
+                try {
+                    localStorage.setItem(STORAGE_KEY, String(val));
+                } catch (e) {}
+            }
+
+            handleResize() {
+                this.width = window.innerWidth;
+                this.height = window.innerHeight;
+                this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+                this.canvas.width = Math.floor(this.width * this.dpr);
+                this.canvas.height = Math.floor(this.height * this.dpr);
+                this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+            }
+
+            initBackground() {
+                this.bgStars = [];
+                for (let i = 0; i < 120; i++) {
+                    this.bgStars.push({
+                        x: Math.random(),
+                        y: Math.random(),
+                        r: Math.random() * 1.9 + 0.4,
+                        depth: Math.random() * 0.28 + 0.04,
+                        twinkle: Math.random() * Math.PI * 2,
+                        speed: Math.random() * 2 + 0.6,
+                    });
+                }
+            }
+
+            createPlanet(x, y, forcedType = null) {
+                const diff = Math.min(1, this.hops / 55);
+                const isWarp = this.activeEvent && this.activeEvent.type === 'warp';
+
+                let type = forcedType;
+                if (!type) {
+                    const roll = Math.random();
+                    if (isWarp) {
+                        type = roll < 0.35 ? 'gold' : roll < 0.65 ? 'bouncer' : 'normal';
+                    } else if (roll < 0.12) {
+                        type = 'gold';
+                    } else if (roll < 0.28) {
+                        type = 'moon';
+                    } else if (roll < 0.42 && this.hops >= 2) {
+                        type = 'ice';
+                    } else if (roll < 0.56 && this.hops >= 3) {
+                        type = 'bouncer';
+                    } else if (roll < 0.69 && this.hops >= 4) {
+                        type = 'moving';
+                    } else {
+                        type = 'normal';
+                    }
+                }
+
+                let radius, gravityRadius, orbitSpeed, palette, points;
+                if (type === 'moon') {
+                    radius = 20 + Math.random() * 6;
+                    gravityRadius = radius + 46;
+                    orbitSpeed = (2.6 + diff * 0.85) * (Math.random() < 0.5 ? 1 : -1);
+                    palette = { body: '#f472b6', crater: '#be185d', glow: 'rgba(244, 114, 182, 0.38)' };
+                    points = 2;
+                } else if (type === 'gold') {
+                    radius = 30 + Math.random() * 6;
+                    gravityRadius = radius + 54;
+                    orbitSpeed = (1.7 + diff * 0.55) * (Math.random() < 0.5 ? 1 : -1);
+                    palette = { body: '#fbbf24', crater: '#d97706', glow: 'rgba(251, 191, 36, 0.48)' };
+                    points = 3;
+                } else if (type === 'ice') {
+                    radius = 31 + Math.random() * 7;
+                    gravityRadius = radius + 52;
+                    orbitSpeed = (1.95 + diff * 0.65) * (Math.random() < 0.5 ? 1 : -1);
+                    palette = { body: '#67e8f9', crater: '#0891b2', glow: 'rgba(103, 232, 249, 0.42)' };
+                    points = 1;
+                } else if (type === 'bouncer') {
+                    radius = 28 + Math.random() * 6;
+                    gravityRadius = radius + 52;
+                    orbitSpeed = (2.1 + diff * 0.6) * (Math.random() < 0.5 ? 1 : -1);
+                    palette = { body: '#e879f9', crater: '#a21caf', glow: 'rgba(232, 121, 249, 0.52)' };
+                    points = 2;
+                } else if (type === 'moving') {
+                    radius = 30 + Math.random() * 9;
+                    gravityRadius = radius + 55;
+                    orbitSpeed = (1.65 + diff * 0.65) * (Math.random() < 0.5 ? 1 : -1);
+                    palette = { body: '#38bdf8', crater: '#0284c7', glow: 'rgba(56, 189, 248, 0.4)' };
+                    points = 2;
+                } else {
+                    radius = 34 + Math.random() * 12;
+                    gravityRadius = radius + 58;
+                    orbitSpeed = (1.55 + diff * 0.72) * (Math.random() < 0.5 ? 1 : -1);
+                    palette = PASTEL_PALETTES[Math.floor(Math.random() * PASTEL_PALETTES.length)];
+                    points = 1;
+                }
+
+                const craters = [];
+                const count = type === 'moon' ? 2 : 3 + Math.floor(Math.random() * 2);
+                for (let i = 0; i < count; i++) {
+                    const a = Math.random() * Math.PI * 2;
+                    const dist = Math.random() * (radius * 0.5);
+                    craters.push({ x: Math.cos(a) * dist, y: Math.sin(a) * dist, r: radius * (0.12 + Math.random() * 0.11) });
+                }
+
+                return {
+                    id: this.nextPlanetId++,
+                    x,
+                    y,
+                    baseX: x,
+                    baseY: y,
+                    radius,
+                    baseRadius: radius,
+                    gravityRadius,
+                    orbitSpeed,
+                    type,
+                    palette,
+                    points,
+                    craters,
+                    iceLife: 1.0,
+                    cracked: false,
+                    visited: false,
+                    pulse: Math.random() * Math.PI * 2,
+                    movePhase: Math.random() * Math.PI * 2,
+                    moveAxis: Math.random() < 0.5 ? 'x' : 'y',
+                    moveAmp: type === 'moving' ? 26 + Math.random() * 24 : 0,
+                    moveFreq: 1.1 + Math.random() * 0.7,
+                };
+            }
+
+            spawnNextPlanet() {
+                const prev = this.planets[this.planets.length - 1];
+                const isWarp = this.activeEvent && this.activeEvent.type === 'warp';
+                const spread = isWarp ? Math.PI * 0.36 : Math.PI * 0.58;
+                const angle = -Math.PI / 2 + (Math.random() - 0.5) * spread;
+                const minDist = isWarp ? 165 : Math.min(235, Math.max(175, this.width * 0.33));
+                const maxDist = isWarp ? 215 : Math.min(300, Math.max(220, this.width * 0.46));
+                const dist = minDist + Math.random() * (maxDist - minDist);
+
+                const nx = prev.baseX + Math.cos(angle) * dist;
+                const ny = prev.baseY + Math.sin(angle) * dist;
+
+                const next = this.createPlanet(nx, ny);
+                this.planets.push(next);
+
+                // Floating star dust collectibles between planets
+                const dustCount = isWarp ? 3 : (Math.random() < 0.78 ? 1 + (Math.random() < 0.45 ? 1 : 0) : 0);
+                for (let i = 0; i < dustCount; i++) {
+                    const t = dustCount === 3 ? 0.28 + i * 0.22 : 0.38 + i * 0.24;
+                    const offset = (Math.random() - 0.5) * 32;
+                    this.dusts.push({
+                        x: prev.baseX + (next.baseX - prev.baseX) * t + offset,
+                        y: prev.baseY + (next.baseY - prev.baseY) * t,
+                        r: 7,
+                        phase: Math.random() * Math.PI * 2,
+                        collected: false,
+                        golden: isWarp,
+                    });
+                }
+
+                // Collectible Power-Up Orb (~22% chance between hops)
+                if (this.hops >= 1 && Math.random() < 0.22) {
+                    const types = ['magnet', 'shield', 'slowmo', 'hyper'];
+                    const pType = types[Math.floor(Math.random() * types.length)];
+                    const t = 0.48 + (Math.random() - 0.5) * 0.2;
+                    const off = (Math.random() - 0.5) * 70;
+                    this.orbs.push({
+                        x: prev.baseX + (next.baseX - prev.baseX) * t + off,
+                        y: prev.baseY + (next.baseY - prev.baseY) * t,
+                        r: 13,
+                        type: pType,
+                        phase: Math.random() * Math.PI * 2,
+                        collected: false,
+                    });
+                }
+
+                // Rare Wormhole Portal Gate (~6% chance after 5 hops)
+                if (this.hops >= 5 && Math.random() < 0.06 && this.wormholes.length < 2) {
+                    const t = 0.52;
+                    const off = (Math.random() < 0.5 ? -1 : 1) * (65 + Math.random() * 25);
+                    this.wormholes.push({
+                        x: prev.baseX + (next.baseX - prev.baseX) * t + off,
+                        y: prev.baseY + (next.baseY - prev.baseY) * t,
+                        r: 22,
+                        phase: Math.random() * Math.PI * 2,
+                        used: false,
+                    });
+                }
+
+                // Prune old entities
+                if (this.planets.length > 14) {
+                    const oldest = this.planets[0];
+                    if (this.player.planet !== oldest) this.planets.shift();
+                }
+            }
+
+            triggerRandomEvent() {
+                const types = ['meteor', 'solar', 'zerog', 'warp', 'reverse'];
+                const chosen = types[Math.floor(Math.random() * types.length)];
+                const meta = EVENTS_META[chosen];
+
+                this.activeEvent = {
+                    type: chosen,
+                    time: meta.duration,
+                    duration: meta.duration,
+                };
+                this.meteorSpawnTimer = 0.4;
+
+                // Reverse Spin immediately flips all planet orbit directions!
+                if (chosen === 'reverse') {
+                    for (const p of this.planets) {
+                        p.orbitSpeed = -p.orbitSpeed;
+                        this.ripples.push({
+                            x: p.x,
+                            y: p.y,
+                            r: p.radius,
+                            maxR: p.gravityRadius + 24,
+                            color: '#a78bfa',
+                            life: 0.45,
+                            maxLife: 0.45,
+                        });
+                    }
+                }
+
+                // Audio & animated banner
+                this.audio.playEventAlert();
+                this.showEventBanner(meta);
+                this.shakeTime = 0.22;
+                this.shakeStrength = 5;
+                this.nextEventHops = this.hops + 6 + Math.floor(Math.random() * 5);
+            }
+
+            showEventBanner(meta) {
+                this.eventBannerIcon.textContent = meta.icon;
+                this.eventBannerTitle.textContent = meta.name;
+                this.eventBannerTitle.style.color = meta.color;
+                this.eventBannerSub.textContent = meta.sub;
+                this.eventBannerInner.className = `hud-pill px-5 py-2 flex items-center gap-2.5 border-2 shadow-2xl whitespace-nowrap ${meta.border}`;
+
+                this.eventBanner.classList.remove('hidden', 'event-banner-anim');
+                void this.eventBanner.offsetWidth; // trigger reflow for animation replay
+                this.eventBanner.classList.add('event-banner-anim');
+            }
+
+            spawnMeteor() {
+                const fromLeft = Math.random() < 0.5;
+                const y = this.camera.y + (Math.random() - 0.65) * this.height * 0.85;
+                const x = fromLeft ? this.camera.x - this.width * 0.65 : this.camera.x + this.width * 0.65;
+                const speed = 340 + Math.random() * 170;
+                const angle = fromLeft ? (Math.random() - 0.5) * 0.45 : Math.PI + (Math.random() - 0.5) * 0.45;
+                this.meteors.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    r: 11 + Math.random() * 5,
+                    life: 3.5,
+                    trail: [],
+                });
+                this.audio.playMeteorWhoosh();
+            }
+
+            activatePowerup(type) {
+                this.audio.playPowerup();
+                const meta = POWERUP_META[type];
+                if (type === 'shield') {
+                    this.powerups.shield = true;
+                } else {
+                    this.powerups[type] = meta.duration;
+                }
+                this.spawnBurst(this.player.x, this.player.y, meta.color, 20, 210);
+                this.spawnPopup(this.player.x, this.player.y - 20, `${meta.icon} ${meta.label}!`, meta.color);
+                this.updatePowerupsUI();
+            }
+
+            useShieldSave() {
+                this.powerups.shield = false;
+                this.audio.playShieldBreak();
+                this.hitStop = 0.08;
+                this.shakeTime = 0.35;
+                this.shakeStrength = 10;
+                this.spawnBurst(this.player.x, this.player.y, '#34d399', 30, 280);
+                this.spawnPopup(this.player.x, this.player.y - 24, '🛡️ SHIELD SAVED!', '#34d399');
+
+                // Bounce safely back onto the nearest valid planet
+                let nearest = this.planets[0];
+                let minDist = Infinity;
+                for (const p of this.planets) {
+                    if (p.cracked) continue;
+                    const d = Math.hypot(p.x - this.player.x, p.y - this.player.y);
+                    if (d < minDist) {
+                        minDist = d;
+                        nearest = p;
+                    }
+                }
+                if (nearest) {
+                    this.player.mode = 'ORBIT';
+                    this.player.planet = nearest;
+                    this.player.angle = Math.atan2(this.player.y - nearest.y, this.player.x - nearest.x);
+                    this.player.flightTime = 0;
+                    this.player.orbitTimer = 0;
+                    this.syncPlayerToOrbit();
+                }
+                this.updatePowerupsUI();
+            }
+
+            triggerWormhole(wh) {
+                wh.used = true;
+                this.audio.playWormhole();
+                this.hitStop = 0.09;
+                this.shakeTime = 0.32;
+                this.shakeStrength = 9;
+                this.spawnBurst(wh.x, wh.y, '#e879f9', 32, 290);
+
+                // Ensure enough planets exist ahead
+                while (this.planets.length < 8) this.spawnNextPlanet();
+
+                // Jump forward +3 planets!
+                const currentIdx = this.planets.findIndex(p => p.id === this.player.lastPlanetId);
+                const targetIdx = Math.min(this.planets.length - 1, Math.max(0, currentIdx + 3));
+                const target = this.planets[targetIdx];
+
+                this.hops += 3;
+                const bonus = 10 * this.getScoreMultiplier();
+                this.score += bonus;
+
+                this.player.mode = 'ORBIT';
+                this.player.planet = target;
+                this.player.angle = -Math.PI / 2;
+                this.player.flightTime = 0;
+                this.player.orbitTimer = 0;
+                target.visited = true;
+                this.syncPlayerToOrbit();
+
+                this.spawnBurst(target.x, target.y, '#38bdf8', 28, 250);
+                this.spawnPopup(target.x, target.y - target.radius - 26, `WARP +3! +${bonus}`, '#e879f9');
+                this.updateHUD();
+
+                while (this.planets[this.planets.length - 1].baseY > this.player.y - this.height * 1.6) {
+                    this.spawnNextPlanet();
+                }
+            }
+
+            getScoreMultiplier() {
+                const hyperMult = this.powerups.hyper > 0 ? 3 : 1;
+                return this.combo * hyperMult;
+            }
+
+            resetWorld() {
+                this.score = 0;
+                this.combo = 1;
+                this.hops = 0;
+                this.dustCount = 0;
+                this.nextEventHops = 6 + Math.floor(Math.random() * 3);
+                this.deathReason = 'LOST IN SPACE';
+
+                this.powerups = { magnet: 0, shield: false, slowmo: 0, hyper: 0 };
+                this.activeEvent = null;
+                this.eventBanner.classList.add('hidden');
+                this.activeEventPill.classList.add('hidden');
+
+                this.planets = [];
+                this.dusts = [];
+                this.orbs = [];
+                this.wormholes = [];
+                this.meteors = [];
+                this.particles = [];
+                this.ripples = [];
+                this.popups = [];
+                this.trail = [];
+                this.shakeTime = 0;
+                this.hitStop = 0;
+
+                // Starting home planet
+                const home = this.createPlanet(0, 0, 'normal');
+                home.radius = 40;
+                home.baseRadius = 40;
+                home.gravityRadius = 94;
+                home.orbitSpeed = 1.65;
+                home.visited = true;
+                this.planets.push(home);
+
+                for (let i = 0; i < 6; i++) this.spawnNextPlanet();
+
+                this.player.mode = 'ORBIT';
+                this.player.planet = home;
+                this.player.angle = -Math.PI / 2;
+                this.player.lastPlanetId = home.id;
+                this.player.flightTime = 0;
+                this.player.orbitTimer = 0;
+                this.player.squash = 0;
+                this.syncPlayerToOrbit();
+
+                this.camera.x = home.x;
+                this.camera.y = home.y - this.height * 0.12;
+                this.updateHUD();
+                this.updatePowerupsUI();
+            }
+
+            syncPlayerToOrbit() {
+                const p = this.player.planet;
+                if (!p) return;
+                const dist = p.radius + this.player.radius + 9;
+                this.player.x = p.x + Math.cos(this.player.angle) * dist;
+                this.player.y = p.y + Math.sin(this.player.angle) * dist;
+            }
+
+            startGame() {
+                this.audio.init();
+                this.resetWorld();
+                this.state = 'PLAYING';
+                this.startOverlay.classList.add('hidden');
+                this.pauseOverlay.classList.add('hidden');
+                this.gameOverOverlay.classList.add('hidden');
+                this.tapHint.classList.remove('opacity-0');
+                this.pauseBtn.textContent = '⏸️';
+            }
+
+            togglePause() {
+                if (this.state === 'PLAYING') {
+                    this.state = 'PAUSED';
+                    this.pauseOverlay.classList.remove('hidden');
+                    this.pauseBtn.textContent = '▶️';
+                } else if (this.state === 'PAUSED') {
+                    this.state = 'PLAYING';
+                    this.pauseOverlay.classList.add('hidden');
+                    this.pauseBtn.textContent = '⏸️';
+                    this.lastTime = performance.now();
+                }
+            }
+
+            triggerLaunch(isAutoBounce = false) {
+                if (this.state !== 'PLAYING' || this.player.mode !== 'ORBIT') return;
+
+                this.audio.init();
+                this.audio.playLaunch(isAutoBounce);
+                this.tapHint.classList.add('opacity-0');
+
+                const p = this.player.planet;
+                const launchSpeed = isAutoBounce ? 690 : 535;
+                this.player.vx = Math.cos(this.player.angle) * launchSpeed;
+                this.player.vy = Math.sin(this.player.angle) * launchSpeed;
+                this.player.lastPlanetId = p.id;
+                this.player.mode = 'FLYING';
+                this.player.planet = null;
+                this.player.flightTime = 0;
+                this.player.squash = 1;
+                this.lastOrbitTime = this.player.orbitTimer;
+                this.player.orbitTimer = 0;
+
+                this.spawnBurst(this.player.x, this.player.y, isAutoBounce ? '#e879f9' : '#bae6fd', isAutoBounce ? 20 : 12, 190);
+                this.ripples.push({
+                    x: p.x,
+                    y: p.y,
+                    r: p.radius + 8,
+                    maxR: p.gravityRadius + 20,
+                    color: p.palette.body,
+                    life: 0.38,
+                    maxLife: 0.38,
+                });
+            }
+
+            triggerGameOver(reason = 'LOST IN SPACE') {
+                if (this.state === 'GAMEOVER') return;
+                this.state = 'GAMEOVER';
+                this.deathReason = reason;
+                this.audio.playGameOver();
+
+                const isNewBest = this.score > this.bestScore;
+                if (isNewBest) {
+                    this.bestScore = this.score;
+                    this.saveBest(this.bestScore);
+                }
+
+                document.getElementById('gameover-title').textContent = reason;
+                document.getElementById('gameover-icon').textContent = reason.includes('METEOR') ? '☄️' : '✨';
+                document.getElementById('final-score').textContent = this.score;
+                document.getElementById('final-best').textContent = this.bestScore;
+                document.getElementById('final-hops').textContent = this.hops;
+                document.getElementById('final-dust').textContent = this.dustCount;
+
+                const badge = document.getElementById('record-badge');
+                if (isNewBest && this.score > 0) badge.classList.remove('hidden');
+                else badge.classList.add('hidden');
+
+                this.updateHUD();
+                this.gameOverOverlay.classList.remove('hidden');
+            }
+
+            updateHUD() {
+                this.scoreEl.textContent = this.score;
+                this.bestEl.textContent = this.bestScore;
+                const mult = this.getScoreMultiplier();
+                if (mult >= 2 && this.state === 'PLAYING') {
+                    this.comboBadge.textContent = `x${mult}`;
+                    this.comboBadge.classList.remove('hidden');
+                } else {
+                    this.comboBadge.classList.add('hidden');
+                }
+            }
+
+            updatePowerupsUI() {
+                let html = '';
+                ['magnet', 'slowmo', 'hyper'].forEach((key) => {
+                    const left = this.powerups[key];
+                    if (left > 0) {
+                        const m = POWERUP_META[key];
+                        const pct = Math.min(100, (left / m.duration) * 100);
+                        html += `
+                            <div class="hud-pill self-start px-2.5 py-1 flex items-center gap-1.5 text-[10px] font-bold" style="border-color:${m.color}80; background:${m.bg}; color:${m.color}">
+                                <span>${m.icon}</span>
+                                <span>${m.label}</span>
+                                <div class="w-10 h-1.5 rounded-full bg-black/30 overflow-hidden">
+                                    <div class="h-full" style="width:${pct}%; background:${m.color}"></div>
+                                </div>
+                            </div>`;
+                    }
+                });
+                if (this.powerups.shield) {
+                    html += `
+                        <div class="hud-pill self-start px-2.5 py-1 flex items-center gap-1.5 text-[10px] font-bold text-emerald-300 border-emerald-400/60 bg-emerald-500/20">
+                            <span>🛡️</span><span>SHIELD READY</span>
+                        </div>`;
+                }
+                this.powerupsContainer.innerHTML = html;
+            }
+
+            spawnBurst(x, y, color, count = 14, speed = 190) {
+                for (let i = 0; i < count; i++) {
+                    const a = Math.random() * Math.PI * 2;
+                    const s = 40 + Math.random() * speed;
+                    this.particles.push({
+                        x,
+                        y,
+                        vx: Math.cos(a) * s,
+                        vy: Math.sin(a) * s,
+                        r: 2.2 + Math.random() * 3.8,
+                        color: i % 3 === 0 ? '#ffffff' : color,
+                        life: 0.45 + Math.random() * 0.35,
+                        maxLife: 0.8,
+                    });
+                }
+            }
+
+            spawnPopup(x, y, text, color = '#fde047') {
+                this.popups.push({ x, y, text, color, life: 0.95, maxLife: 0.95 });
+            }
+
+            bindEvents() {
+                window.addEventListener('resize', () => this.handleResize());
+
+                window.addEventListener('keydown', (e) => {
+                    if (e.code === 'Space' || e.key === ' ') {
+                        e.preventDefault();
+                        if (this.state === 'PLAYING') this.triggerLaunch(false);
+                        else if (this.state === 'MENU' || this.state === 'GAMEOVER') this.startGame();
+                    } else if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
+                        if (this.state === 'PLAYING' || this.state === 'PAUSED') this.togglePause();
+                    }
+                });
+
+                this.canvas.addEventListener('pointerdown', () => {
+                    if (this.state === 'PLAYING') this.triggerLaunch(false);
+                });
+
+                document.getElementById('start-btn').addEventListener('click', (e) => { e.stopPropagation(); this.startGame(); });
+                document.getElementById('restart-btn').addEventListener('click', (e) => { e.stopPropagation(); this.startGame(); });
+                document.getElementById('resume-btn').addEventListener('click', (e) => { e.stopPropagation(); this.togglePause(); });
+                this.pauseBtn.addEventListener('click', (e) => { e.stopPropagation(); this.togglePause(); });
+                this.muteBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.audio.init();
+                    this.muteBtn.textContent = this.audio.toggleMute() ? '🔇' : '🔊';
+                });
+            }
+
+            update(dt) {
+                if (this.state === 'PAUSED') return;
+
+                // Hit-stop micro-freeze for juicy impacts
+                if (this.hitStop > 0) {
+                    this.hitStop -= dt;
+                    return;
+                }
+
+                this.time += dt;
+                const slowScale = this.powerups.slowmo > 0 ? 0.52 : 1.0;
+                const wdt = dt * slowScale; // world delta time
+
+                // Twinkling stars & shooting stars
+                for (const s of this.bgStars) s.twinkle += s.speed * dt;
+                this.shootingTimer -= dt;
+                if (this.shootingTimer <= 0) {
+                    this.shootingTimer = 3.2 + Math.random() * 4.5;
+                    this.shootingStars.push({
+                        x: Math.random() * this.width * 0.85,
+                        y: Math.random() * this.height * 0.45,
+                        vx: 480 + Math.random() * 200,
+                        vy: 190 + Math.random() * 120,
+                        life: 0.5,
+                        maxLife: 0.5,
+                    });
+                }
+                for (let i = this.shootingStars.length - 1; i >= 0; i--) {
+                    const ss = this.shootingStars[i];
+                    ss.x += ss.vx * dt;
+                    ss.y += ss.vy * dt;
+                    ss.life -= dt;
+                    if (ss.life <= 0) this.shootingStars.splice(i, 1);
+                }
+
+                // Tick power-ups
+                let pChanged = false;
+                ['magnet', 'slowmo', 'hyper'].forEach((k) => {
+                    if (this.powerups[k] > 0) {
+                        this.powerups[k] = Math.max(0, this.powerups[k] - dt);
+                        pChanged = true;
+                    }
+                });
+                if (pChanged && this.state === 'PLAYING') {
+                    this.updatePowerupsUI();
+                    this.updateHUD();
+                }
+
+                // Active random event timer
+                if (this.activeEvent && this.state === 'PLAYING') {
+                    this.activeEvent.time -= dt;
+                    const pct = Math.max(0, (this.activeEvent.time / this.activeEvent.duration) * 100);
+                    const meta = EVENTS_META[this.activeEvent.type];
+                    this.activeEventPill.classList.remove('hidden');
+                    this.activeEventIcon.textContent = meta.icon;
+                    this.activeEventName.textContent = meta.name;
+                    this.activeEventName.style.color = meta.color;
+                    this.activeEventBar.style.width = `${pct}%`;
+                    this.activeEventBar.style.background = meta.color;
+
+                    if (this.activeEvent.type === 'meteor') {
+                        this.meteorSpawnTimer -= dt;
+                        if (this.meteorSpawnTimer <= 0) {
+                            this.spawnMeteor();
+                            this.meteorSpawnTimer = 0.85 + Math.random() * 0.7;
+                        }
+                    }
+
+                    if (this.activeEvent.time <= 0) {
+                        this.activeEvent = null;
+                        this.activeEventPill.classList.add('hidden');
+                    }
+                } else {
+                    this.activeEventPill.classList.add('hidden');
+                }
+
+                // Update planets (pulse, moving planets, zero-g drift)
+                const isZeroG = this.activeEvent && this.activeEvent.type === 'zerog';
+                for (const p of this.planets) {
+                    p.pulse += wdt * 2.4;
+                    if (p.type === 'moving' || isZeroG) {
+                        const amp = p.type === 'moving' ? p.moveAmp : 16;
+                        const offset = Math.sin(this.time * p.moveFreq + p.movePhase) * amp;
+                        if (p.moveAxis === 'x') p.x = p.baseX + offset;
+                        else p.y = p.baseY + offset;
+                    }
+                }
+
+                // Shake & squash decay
+                if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
+                if (this.player.squash > 0) this.player.squash = Math.max(0, this.player.squash - dt * 5);
+
+                // Particles, ripples, popups, trail
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    const pt = this.particles[i];
+                    pt.x += pt.vx * dt;
+                    pt.y += pt.vy * dt;
+                    pt.vx *= 0.95;
+                    pt.vy *= 0.95;
+                    pt.life -= dt;
+                    if (pt.life <= 0) this.particles.splice(i, 1);
+                }
+                for (let i = this.ripples.length - 1; i >= 0; i--) {
+                    const rp = this.ripples[i];
+                    rp.life -= dt;
+                    rp.r += (rp.maxR - rp.r) * Math.min(1, dt * 9);
+                    if (rp.life <= 0) this.ripples.splice(i, 1);
+                }
+                for (let i = this.popups.length - 1; i >= 0; i--) {
+                    const pop = this.popups[i];
+                    pop.y -= 50 * dt;
+                    pop.life -= dt;
+                    if (pop.life <= 0) this.popups.splice(i, 1);
+                }
+                for (let i = this.trail.length - 1; i >= 0; i--) {
+                    this.trail[i].life -= dt;
+                    if (this.trail[i].life <= 0) this.trail.splice(i, 1);
+                }
+
+                // Update meteors & check collision
+                for (let i = this.meteors.length - 1; i >= 0; i--) {
+                    const m = this.meteors[i];
+                    m.x += m.vx * wdt;
+                    m.y += m.vy * wdt;
+                    m.life -= dt;
+                    m.trail.push({ x: m.x, y: m.y, r: m.r * 0.8 });
+                    if (m.trail.length > 9) m.trail.shift();
+
+                    if (this.state === 'PLAYING') {
+                        const dist = Math.hypot(m.x - this.player.x, m.y - this.player.y);
+                        if (dist < m.r + this.player.radius) {
+                            this.meteors.splice(i, 1);
+                            if (this.powerups.hyper > 0) {
+                                // Hyper boost smashes right through meteors!
+                                this.spawnBurst(m.x, m.y, '#facc15', 22, 240);
+                                this.spawnPopup(m.x, m.y, 'SMASH +5!', '#facc15');
+                                this.score += 5;
+                                this.updateHUD();
+                            } else if (this.powerups.shield) {
+                                this.useShieldSave();
+                            } else {
+                                this.spawnBurst(this.player.x, this.player.y, '#fb7185', 28, 250);
+                                this.triggerGameOver('HIT BY METEOR');
+                                return;
+                            }
+                            continue;
+                        }
+                    }
+
+                    if (m.life <= 0) this.meteors.splice(i, 1);
+                }
+
+                // Magnet pulls nearby star dust & orbs
+                const magnetActive = this.powerups.magnet > 0 || this.powerups.hyper > 0;
+                if (this.state === 'PLAYING' && magnetActive) {
+                    const pullRadius = this.powerups.hyper > 0 ? 280 : 230;
+                    for (const d of this.dusts) {
+                        if (d.collected) continue;
+                        const dx = this.player.x - d.x;
+                        const dy = this.player.y - d.y;
+                        const dist = Math.hypot(dx, dy);
+                        if (dist < pullRadius && dist > 1) {
+                            d.x += (dx / dist) * 340 * dt;
+                            d.y += (dy / dist) * 340 * dt;
+                        }
+                    }
+                    for (const o of this.orbs) {
+                        if (o.collected) continue;
+                        const dx = this.player.x - o.x;
+                        const dy = this.player.y - o.y;
+                        const dist = Math.hypot(dx, dy);
+                        if (dist < pullRadius && dist > 1) {
+                            o.x += (dx / dist) * 300 * dt;
+                            o.y += (dy / dist) * 300 * dt;
+                        }
+                    }
+                }
+
+                // Collect star dust & power-up orbs anytime in proximity
+                if (this.state === 'PLAYING') {
+                    const isSolar = this.activeEvent && this.activeEvent.type === 'solar';
+                    for (const d of this.dusts) {
+                        if (d.collected) continue;
+                        if (Math.hypot(this.player.x - d.x, this.player.y - d.y) < this.player.radius + d.r + 14) {
+                            d.collected = true;
+                            this.dustCount += 1;
+                            const pts = (isSolar ? 2 : 1) * (d.golden ? 2 : 1) * (this.powerups.hyper > 0 ? 3 : 1);
+                            this.score += pts;
+                            this.audio.playDust(isSolar || d.golden);
+                            this.spawnBurst(d.x, d.y, '#fde047', 10, 140);
+                            this.spawnPopup(d.x, d.y - 10, `+${pts} ✨`, '#fde047');
+                            this.updateHUD();
+                        }
+                    }
+                    for (const o of this.orbs) {
+                        if (o.collected) continue;
+                        if (Math.hypot(this.player.x - o.x, this.player.y - o.y) < this.player.radius + o.r + 12) {
+                            o.collected = true;
+                            this.activatePowerup(o.type);
+                        }
+                    }
+                    for (const wh of this.wormholes) {
+                        if (wh.used) continue;
+                        if (Math.hypot(this.player.x - wh.x, this.player.y - wh.y) < wh.r + this.player.radius + 8) {
+                            this.triggerWormhole(wh);
+                            return;
+                        }
+                    }
+                }
+
+                // Player Orbit / Flight physics
+                if (this.player.mode === 'ORBIT' && this.player.planet) {
+                    const p = this.player.planet;
+                    const solarSpeedBoost = (this.activeEvent && this.activeEvent.type === 'solar') ? 1.24 : 1.0;
+                    this.player.angle += p.orbitSpeed * solarSpeedBoost * wdt;
+                    this.player.orbitTimer += dt;
+                    this.syncPlayerToOrbit();
+
+                    // Cracking Ice Planet countdown
+                    if (this.state === 'PLAYING' && p.type === 'ice') {
+                        p.iceLife -= wdt * 0.38; // ~2.6s before cracking
+                        p.radius = p.baseRadius * Math.max(0.55, 0.55 + p.iceLife * 0.45);
+                        if (p.iceLife <= 0 && !p.cracked) {
+                            p.cracked = true;
+                            this.audio.playCrack();
+                            this.spawnBurst(p.x, p.y, '#67e8f9', 26, 260);
+                            this.shakeTime = 0.25;
+                            this.shakeStrength = 8;
+                            this.triggerLaunch(false);
+                        }
+                    }
+                } else if (this.state === 'PLAYING' && this.player.mode === 'FLYING') {
+                    this.player.x += this.player.vx * wdt;
+                    this.player.y += this.player.vy * wdt;
+                    this.player.flightTime += dt;
+
+                    // Leave glowing trail (gold during Hyper Boost!)
+                    this.trail.push({
+                        x: this.player.x,
+                        y: this.player.y,
+                        r: this.powerups.hyper > 0 ? 7.5 : 5.5,
+                        color: this.powerups.hyper > 0 ? '250, 204, 21' : '186, 230, 253',
+                        life: 0.34,
+                        maxLife: 0.34,
+                    });
+
+                    // Gravity Surge subtle pull when flying past a planet
+                    if (isZeroG) {
+                        for (const p of this.planets) {
+                            if (p.id === this.player.lastPlanetId || p.cracked) continue;
+                            const dx = p.x - this.player.x;
+                            const dy = p.y - this.player.y;
+                            const d = Math.hypot(dx, dy);
+                            if (d < p.gravityRadius + 95 && d > 1) {
+                                this.player.vx += (dx / d) * 210 * wdt;
+                                this.player.vy += (dy / d) * 210 * wdt;
+                            }
+                        }
+                    }
+
+                    // Capture check on any other planet's gravity ring
+                    for (const p of this.planets) {
+                        if (p.id === this.player.lastPlanetId || p.cracked) continue;
+                        const dx = this.player.x - p.x;
+                        const dy = this.player.y - p.y;
+                        const dist = Math.hypot(dx, dy);
+
+                        if (dist <= p.gravityRadius) {
+                            this.player.mode = 'ORBIT';
+                            this.player.planet = p;
+                            this.player.angle = Math.atan2(dy, dx);
+                            this.player.squash = 0.9;
+                            this.player.orbitTimer = 0;
+                            this.syncPlayerToOrbit();
+
+                            this.ripples.push({
+                                x: p.x,
+                                y: p.y,
+                                r: p.gravityRadius,
+                                maxR: p.radius + 10,
+                                color: p.palette.body,
+                                life: 0.32,
+                                maxLife: 0.32,
+                            });
+
+                            if (!p.visited) {
+                                p.visited = true;
+                                this.hops += 1;
+
+                                // Quick hop keeps combo alive & builds up to x5!
+                                const isPerfect = this.lastOrbitTime < 1.15;
+                                this.combo = Math.min(5, this.combo + (isPerfect ? 1 : 0));
+                                const mult = this.getScoreMultiplier();
+                                const gained = p.points * mult;
+                                this.score += gained;
+
+                                this.audio.playLand(p.type, this.combo, isPerfect);
+                                this.spawnBurst(this.player.x, this.player.y, p.palette.body, p.type === 'gold' ? 26 : 15, 190);
+
+                                // Gold planet bursts out a ring of bonus star dust!
+                                if (p.type === 'gold') {
+                                    for (let k = 0; k < 4; k++) {
+                                        const a = (Math.PI * 2 * k) / 4;
+                                        this.dusts.push({
+                                            x: p.x + Math.cos(a) * (p.radius + 32),
+                                            y: p.y + Math.sin(a) * (p.radius + 32),
+                                            r: 6.5,
+                                            phase: a,
+                                            collected: false,
+                                            golden: true,
+                                        });
+                                    }
+                                }
+
+                                const label = isPerfect
+                                    ? `PERFECT! +${gained}`
+                                    : p.type === 'gold'
+                                        ? `GOLD +${gained}`
+                                        : `+${gained}`;
+                                this.spawnPopup(p.x, p.y - p.radius - 20, label, isPerfect || p.type === 'gold' ? '#fde047' : '#ffffff');
+
+                                // Generate planets ahead
+                                while (this.planets[this.planets.length - 1].baseY > this.player.y - this.height * 1.5) {
+                                    this.spawnNextPlanet();
+                                }
+
+                                // Trigger random space event every 6-10 hops!
+                                if (!this.activeEvent && this.hops >= this.nextEventHops) {
+                                    this.triggerRandomEvent();
+                                }
+
+                                this.updateHUD();
+                            } else {
+                                this.audio.playLand(p.type, 1, false);
+                            }
+
+                            // Bouncer planet immediately slingshots you forward!
+                            if (p.type === 'bouncer') {
+                                this.player.angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.45;
+                                this.syncPlayerToOrbit();
+                                this.spawnPopup(p.x, p.y - p.radius - 38, 'SLINGSHOT! 🚀', '#e879f9');
+                                this.hitStop = 0.04;
+                                this.triggerLaunch(true);
+                            }
+                            break;
+                        }
+                    }
+
+                    // Missed all planets & drifted out into space
+                    if (this.player.flightTime > 1.75) {
+                        if (this.powerups.shield) {
+                            this.useShieldSave();
+                        } else {
+                            this.triggerGameOver('LOST IN SPACE');
+                        }
+                    }
+                }
+
+                // Smooth camera tracking
+                let targetCamX = this.player.x;
+                let targetCamY = this.player.y - this.height * 0.1;
+                if (this.player.mode === 'ORBIT' && this.player.planet) {
+                    targetCamX = this.player.planet.x;
+                    targetCamY = this.player.planet.y - this.height * 0.12;
+                }
+                this.camera.x += (targetCamX - this.camera.x) * Math.min(1, dt * 4.8);
+                this.camera.y += (targetCamY - this.camera.y) * Math.min(1, dt * 4.8);
+            }
+
+            drawBackground() {
+                const ctx = this.ctx;
+                const w = this.width;
+                const h = this.height;
+
+                const bg = ctx.createRadialGradient(w * 0.5, h * 0.25, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.9);
+                bg.addColorStop(0, '#131838');
+                bg.addColorStop(0.55, '#0a0d1f');
+                bg.addColorStop(1, '#04060d');
+                ctx.fillStyle = bg;
+                ctx.fillRect(0, 0, w, h);
+
+                // Parallax nebulas
+                const neb1 = ctx.createRadialGradient(w * 0.2, h * 0.3, 10, w * 0.2, h * 0.3, w * 0.48);
+                neb1.addColorStop(0, 'rgba(99, 102, 241, 0.13)');
+                neb1.addColorStop(1, 'rgba(99, 102, 241, 0)');
+                ctx.fillStyle = neb1;
+                ctx.fillRect(0, 0, w, h);
+
+                const neb2 = ctx.createRadialGradient(w * 0.82, h * 0.72, 10, w * 0.82, h * 0.72, w * 0.48);
+                neb2.addColorStop(0, 'rgba(236, 72, 153, 0.1)');
+                neb2.addColorStop(1, 'rgba(236, 72, 153, 0)');
+                ctx.fillStyle = neb2;
+                ctx.fillRect(0, 0, w, h);
+
+                // Dynamic event ambient tint overlay
+                if (this.activeEvent) {
+                    const tints = {
+                        solar: 'rgba(251, 191, 36, 0.10)',
+                        meteor: 'rgba(244, 63, 94, 0.08)',
+                        zerog: 'rgba(56, 189, 248, 0.08)',
+                        warp: 'rgba(232, 121, 249, 0.10)',
+                        reverse: 'rgba(167, 139, 250, 0.08)',
+                    };
+                    ctx.fillStyle = tints[this.activeEvent.type] || 'transparent';
+                    ctx.fillRect(0, 0, w, h);
+                }
+
+                // Parallax stars
+                for (const s of this.bgStars) {
+                    const sx = ((s.x * w - this.camera.x * s.depth) % w + w) % w;
+                    const sy = ((s.y * h - this.camera.y * s.depth) % h + h) % h;
+                    const alpha = 0.28 + 0.55 * (0.5 + 0.5 * Math.sin(s.twinkle));
+                    ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Ambient shooting stars
+                for (const ss of this.shootingStars) {
+                    const alpha = Math.max(0, ss.life / ss.maxLife);
+                    ctx.save();
+                    ctx.strokeStyle = `rgba(224, 242, 254, ${alpha * 0.85})`;
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(ss.x, ss.y);
+                    ctx.lineTo(ss.x - ss.vx * 0.09, ss.y - ss.vy * 0.09);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+
+            draw() {
+                const ctx = this.ctx;
+                this.drawBackground();
+
+                ctx.save();
+                let sx = 0, sy = 0;
+                if (this.shakeTime > 0) {
+                    const mag = this.shakeStrength * (this.shakeTime / 0.25);
+                    sx = (Math.random() - 0.5) * mag * 2;
+                    sy = (Math.random() - 0.5) * mag * 2;
+                }
+                ctx.translate(this.width / 2 - this.camera.x + sx, this.height / 2 - this.camera.y + sy);
+
+                // Expanding ripples
+                for (const rp of this.ripples) {
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, rp.life / rp.maxLife) * 0.72;
+                    ctx.strokeStyle = rp.color;
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // Wormhole portals
+                for (const wh of this.wormholes) {
+                    if (wh.used) continue;
+                    const rot = this.time * 3 + wh.phase;
+                    ctx.save();
+                    ctx.translate(wh.x, wh.y);
+                    ctx.rotate(rot);
+                    ctx.shadowColor = '#e879f9';
+                    ctx.shadowBlur = 22;
+                    ctx.strokeStyle = '#e879f9';
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, wh.r, 0, Math.PI * 1.4);
+                    ctx.stroke();
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, wh.r * 0.62, Math.PI * 0.5, Math.PI * 1.9);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // Planets
+                for (const p of this.planets) {
+                    if (p.cracked) continue;
+                    const pulseOff = Math.sin(p.pulse) * 3;
+
+                    // Gravity capture ring
+                    ctx.save();
+                    ctx.setLineDash(p.type === 'bouncer' ? [10, 5] : [7, 7]);
+                    ctx.strokeStyle = p.type === 'bouncer'
+                        ? 'rgba(232, 121, 249, 0.75)'
+                        : p.visited ? 'rgba(148, 163, 184, 0.18)' : 'rgba(226, 232, 240, 0.34)';
+                    ctx.lineWidth = p.type === 'bouncer' ? 2.5 : 1.7;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.gravityRadius + pulseOff * 0.4, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+
+                    // Atmosphere glow
+                    const glow = ctx.createRadialGradient(p.x, p.y, p.radius * 0.6, p.x, p.y, p.gravityRadius);
+                    glow.addColorStop(0, p.palette.glow);
+                    glow.addColorStop(1, 'rgba(0,0,0,0)');
+                    ctx.fillStyle = glow;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.gravityRadius, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // Body
+                    ctx.fillStyle = p.palette.body;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // Craters
+                    ctx.fillStyle = p.palette.crater;
+                    for (const c of p.craters) {
+                        const sc = p.radius / p.baseRadius;
+                        ctx.beginPath();
+                        ctx.arc(p.x + c.x * sc, p.y + c.y * sc, c.r * sc, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+
+                    // Gold planet ring
+                    if (p.type === 'gold') {
+                        ctx.save();
+                        ctx.translate(p.x, p.y);
+                        ctx.rotate(-0.35);
+                        ctx.strokeStyle = 'rgba(254, 240, 138, 0.8)';
+                        ctx.lineWidth = 3;
+                        ctx.beginPath();
+                        ctx.ellipse(0, 0, p.radius * 1.48, p.radius * 0.42, 0, 0, Math.PI * 2);
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+
+                    // Bouncer chevron indicator
+                    if (p.type === 'bouncer') {
+                        ctx.fillStyle = '#fdf4ff';
+                        ctx.font = '800 14px Outfit, sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText('▲', p.x, p.y);
+                    }
+
+                    // Ice countdown ring
+                    if (p.type === 'ice' && p.iceLife < 0.99) {
+                        ctx.save();
+                        ctx.strokeStyle = p.iceLife < 0.35 ? '#fb7185' : '#e0f2fe';
+                        ctx.lineWidth = 3.5;
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, p.radius + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, p.iceLife));
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+                }
+
+                // Star dust collectibles
+                for (const d of this.dusts) {
+                    if (d.collected) continue;
+                    const bob = Math.sin(this.time * 4 + d.phase) * 4;
+                    ctx.save();
+                    ctx.translate(d.x, d.y + bob);
+                    ctx.fillStyle = d.golden ? '#facc15' : '#fde047';
+                    ctx.shadowColor = '#fbbf24';
+                    ctx.shadowBlur = d.golden ? 16 : 10;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, d.r, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(-1.5, -1.5, d.r * 0.38, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // Power-up orbs
+                for (const o of this.orbs) {
+                    if (o.collected) continue;
+                    const m = POWERUP_META[o.type];
+                    const bob = Math.sin(this.time * 3.5 + o.phase) * 5;
+                    ctx.save();
+                    ctx.translate(o.x, o.y + bob);
+                    ctx.shadowColor = m.color;
+                    ctx.shadowBlur = 18;
+                    ctx.fillStyle = m.bg;
+                    ctx.strokeStyle = m.color;
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, o.r, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.shadowBlur = 0;
+                    ctx.font = '14px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(m.icon, 0, 1);
+                    ctx.restore();
+                }
+
+                // Meteors with fiery tails
+                for (const m of this.meteors) {
+                    for (let i = 0; i < m.trail.length; i++) {
+                        const t = m.trail[i];
+                        const alpha = (i / m.trail.length) * 0.55;
+                        ctx.fillStyle = `rgba(251, 113, 133, ${alpha})`;
+                        ctx.beginPath();
+                        ctx.arc(t.x, t.y, t.r * (i / m.trail.length), 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    ctx.save();
+                    ctx.fillStyle = '#f43f5e';
+                    ctx.shadowColor = '#fb7185';
+                    ctx.shadowBlur = 16;
+                    ctx.beginPath();
+                    ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#fef08a';
+                    ctx.beginPath();
+                    ctx.arc(m.x, m.y, m.r * 0.48, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // Launch aim guide line while orbiting
+                if (this.player.mode === 'ORBIT' && this.state === 'PLAYING') {
+                    const aimLen = 48;
+                    ctx.save();
+                    ctx.setLineDash([4, 6]);
+                    ctx.strokeStyle = 'rgba(224, 242, 254, 0.48)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(this.player.x, this.player.y);
+                    ctx.lineTo(
+                        this.player.x + Math.cos(this.player.angle) * aimLen,
+                        this.player.y + Math.sin(this.player.angle) * aimLen
+                    );
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // Pod flight trail
+                for (const tr of this.trail) {
+                    const alpha = Math.max(0, tr.life / tr.maxLife);
+                    ctx.fillStyle = `rgba(${tr.color}, ${alpha * 0.6})`;
+                    ctx.beginPath();
+                    ctx.arc(tr.x, tr.y, tr.r * alpha, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Particles
+                for (const pt of this.particles) {
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+                    ctx.fillStyle = pt.color;
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // Draw astronaut / glowing pod
+                this.drawPod();
+
+                // Score popups
+                for (const pop of this.popups) {
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+                    ctx.font = '900 18px Outfit, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = pop.color;
+                    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+                    ctx.shadowBlur = 8;
+                    ctx.fillText(pop.text, pop.x, pop.y);
+                    ctx.restore();
+                }
+
+                ctx.restore();
+            }
+
+            drawPod() {
+                const ctx = this.ctx;
+                const p = this.player;
+                const rot = p.mode === 'FLYING'
+                    ? Math.atan2(p.vy, p.vx) + Math.PI / 2
+                    : p.angle + Math.PI / 2;
+
+                ctx.save();
+                ctx.translate(p.x, p.y);
+
+                // Shield bubble around player
+                if (this.powerups.shield) {
+                    ctx.save();
+                    ctx.strokeStyle = '#34d399';
+                    ctx.fillStyle = 'rgba(52, 211, 153, 0.16)';
+                    ctx.lineWidth = 2.2;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 18, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                ctx.rotate(rot);
+                ctx.scale(1 - p.squash * 0.18, 1 + p.squash * 0.28);
+
+                ctx.shadowColor = this.powerups.hyper > 0 ? '#facc15' : '#38bdf8';
+                ctx.shadowBlur = this.powerups.hyper > 0 ? 22 : 12;
+
+                // Pod body
+                ctx.fillStyle = this.powerups.hyper > 0 ? '#fef08a' : '#f8fafc';
+                ctx.beginPath();
+                ctx.roundRect(-6.5, -2, 13, 12, 5);
+                ctx.fill();
+
+                // Helmet
+                ctx.beginPath();
+                ctx.arc(0, -5, 7.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Visor
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#0ea5e9';
+                ctx.beginPath();
+                ctx.arc(0, -5.5, 4.6, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = 'rgba(255,255,255,0.75)';
+                ctx.beginPath();
+                ctx.arc(-1.6, -7, 1.4, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            loop(timestamp) {
+                if (!this.lastTime) this.lastTime = timestamp;
+                const dt = Math.min(0.05, (timestamp - this.lastTime) / 1000);
+                this.lastTime = timestamp;
+
+                this.update(dt);
+                this.draw();
+                requestAnimationFrame((ts) => this.loop(ts));
+            }
+        }
+
+        window.onload = function () {
+            const game = new OrbitHopGame();
+            requestAnimationFrame((ts) => game.loop(ts));
+            setupPWA();
+        };
+
+        /* ============================================================================
+           Progressive Web App (PWA) Setup — Single-File Manifest, SW & Install Prompt
+        ============================================================================ */
+        function setupPWA() {
+            const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b1026"/><circle cx="256" cy="256" r="118" fill="#818cf8"/><ellipse cx="256" cy="256" rx="200" ry="58" fill="none" stroke="#38bdf8" stroke-width="26" transform="rotate(-22 256 256)"/><circle cx="384" cy="154" r="28" fill="#fde047"/></svg>`;
+            const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+
+            // 1. Dynamically inject Web App Manifest via Blob URL
+            try {
+                const manifest = {
+                    name: 'Orbit Hop',
+                    short_name: 'Orbit Hop',
+                    description: 'One-button orbital timing arcade game with cosmic events and power-ups.',
+                    start_url: './',
+                    display: 'standalone',
+                    orientation: 'any',
+                    background_color: '#060812',
+                    theme_color: '#060812',
+                    icons: [
+                        { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+                        { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+                    ]
+                };
+                const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+                const manifestLink = document.createElement('link');
+                manifestLink.rel = 'manifest';
+                manifestLink.href = URL.createObjectURL(manifestBlob);
+                document.head.appendChild(manifestLink);
+            } catch (e) {}
+
+            // 2. Register an inline Service Worker for offline caching (when supported)
+            if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+                try {
+                    const swCode = `
+                        const CACHE = 'orbit-hop-pwa-v1';
+                        self.addEventListener('install', (e) => {
+                            self.skipWaiting();
+                            e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./']).catch(() => {})));
+                        });
+                        self.addEventListener('activate', (e) => {
+                            e.waitUntil(self.clients.claim());
+                        });
+                        self.addEventListener('fetch', (e) => {
+                            if (e.request.method !== 'GET') return;
+                            e.respondWith(
+                                caches.match(e.request).then((cached) => cached || fetch(e.request).then((res) => {
+                                    const copy = res.clone();
+                                    caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
+                                    return res;
+                                }).catch(() => cached))
+                            );
+                        });
+                    `;
+                    const swBlob = new Blob([swCode], { type: 'text/javascript' });
+                    navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+                } catch (e) {}
+            }
+
+            // 3. Handle Install Prompt & iOS Safari fallback hint
+            const installBtn = document.getElementById('install-btn');
+            const installHint = document.getElementById('install-hint');
+            let deferredPrompt = null;
+            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredPrompt = e;
+                if (!isStandalone) {
+                    installBtn.classList.remove('hidden');
+                }
+            });
+
+            window.addEventListener('appinstalled', () => {
+                deferredPrompt = null;
+                installBtn.classList.add('hidden');
+                installHint.classList.add('hidden');
+            });
+
+            installBtn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                if (deferredPrompt) {
+                    deferredPrompt.prompt();
+                    await deferredPrompt.userChoice;
+                    deferredPrompt = null;
+                    installBtn.classList.add('hidden');
+                } else {
+                    installHint.classList.toggle('hidden');
+                }
+            });
+
+            // Show install button with manual instructions on iOS Safari if not installed yet
+            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+            if (isIOS && !isStandalone) {
+                installBtn.classList.remove('hidden');
+            }
+        }
+    </script>
+</body>
+</html>
